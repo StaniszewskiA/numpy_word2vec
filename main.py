@@ -27,5 +27,16 @@ def main():
     )
     model.train(sentences, epochs=5)
 
+    logger.info("\nNearest neighbours")
+    for query in ("internship", "natural", "language", "processing"):
+        try:
+            neighbours = model.nearest_neighbours(query, top_n=8)
+            logger.info(f"\n  '{query}':")
+            for w, s in neighbours:
+                logger.info(f"    {w:<20s} {s:.4f}")
+        except KeyError as e:
+            logger.error(e)
+
+
 if __name__ == "__main__":
     main()
