@@ -2,7 +2,10 @@ import random
 
 import numpy as np
 
+from .logger import get_logger
 from .vocabulary import Vocabulary
+
+logger = get_logger()
 
 EPSILON: float = 1e-10
 
@@ -27,13 +30,11 @@ class Word2Vec:
         self.lr0 = lr
         self.min_lr = min_lr
 
-        V: int = vocab.size
-
-        self.W_in = (
-            np.random.rand(V, embedding_dim) - 0.5
+        self.center_embeddings = (
+            np.random.rand(vocab.size, embedding_dim) - 0.5
         ) / embedding_dim
-        self.W_out = np.zeros(
-            (V, embedding_dim),
+        self.ctx_embeddings = np.zeros(
+            (vocab.size, embedding_dim),
             dtype=np.float64
         )
 
@@ -73,19 +74,22 @@ class Word2Vec:
     ) -> float:
         """
         One SGNS update.
+
+        loss = - log sigmoid(ctx_output_vec^T center_input_vec)
+               - sum_i log sigmoid(-neg_output_vecs[i]^T center_input_vec)
         """
         neg_idx = self._sample_negatives(context_idx)
 
         # Forward pass
-        v_c   = self.W_in[center_idx]
-        u_o   = self.W_out[context_idx]
-        u_neg = self.W_out[neg_idx]
+        center_input_vec = self.center_embeddings[center_idx]
+        ctx_output_vec   = self.ctx_embeddings[context_idx]
+        neg_output_vecs  = self.ctx_embeddings[neg_idx]
 
-        s_pos = float(u_o @ v_c)
-        s_neg = u_neg @ v_c
+        pos_score = float(ctx_output_vec @ center_input_vec)
+        neg_score = neg_output_vecs @ center_input_vec 
 
-        sig_pos = self._sigmoid(s_pos)
-        sig_neg = self._sigmoid(s_neg)
+        sig_pos = self._sigmoid(pos_score)
+        sig_neg = self._sigmoid(neg_score)
 
         loss = -np.log(sig_pos + EPSILON) - np.sum(np.log(1 - sig_neg + EPSILON))
 
@@ -93,14 +97,14 @@ class Word2Vec:
         delta_pos = sig_pos - 1.0
         delta_neg = sig_neg
 
-        grad_v_c = delta_pos * u_o + delta_neg @ u_neg
-        grad_u_o = delta_pos * v_c
-        grad_u_neg = np.outer(delta_neg, v_c)
+        grad_center_input_vec  = delta_pos * ctx_output_vec  + delta_neg @ neg_output_vecs 
+        grad_ctx_output_vec    = delta_pos * center_input_vec 
+        grad_neg_output_vecs   = np.outer(delta_neg, center_input_vec )
 
         # Parameter update with SGD
-        self.W_in[center_idx] -= lr * grad_v_c
-        self.W_out[context_idx] -= lr * grad_u_o
-        self.W_out[neg_idx] -= lr * grad_u_neg
+        self.center_embeddings[center_idx]   -= lr * grad_center_input_vec 
+        self.ctx_embeddings[context_idx] -= lr * grad_ctx_output_vec 
+        self.ctx_embeddings[neg_idx]     -= lr * grad_neg_output_vecs 
 
         return float(loss)
 
@@ -112,9 +116,6 @@ class Word2Vec:
         """
         Iterate over the corpus for 'epochs' passes.
         """
-        import logging
-        logger = logging.getLogger(__name__)
-
         total_pairs = sum(
             max(0, len(sentence) - 1) * 2
             for sentence in sentences
@@ -128,33 +129,33 @@ class Word2Vec:
             random.shuffle(sentences)
 
             for sentence in sentences:
-                indices = self.vocab.encode(sentence, subsample=True)
-                if len(indices) < 2:
-                    continue
+                    indices = self.vocab.encode(sentence, subsample=True)
+                    if len(indices) < 2:
+                        continue
 
-                for center_pos, center_idx in enumerate(indices):
-                    curr_window = random.randint(1, self.window_size)
-                    low = max(
-                        0,
-                        center_pos - curr_window
-                    )
-                    high = min(
-                        len(indices),
-                        center_pos + curr_window + 1
-                    )
+                    for center_pos, center_idx in enumerate(indices):
+                        curr_window = random.randint(1, self.window_size)
+                        low = max(
+                            0,
+                            center_pos - curr_window
+                        )
+                        high = min(
+                            len(indices),
+                            center_pos + curr_window + 1
+                        )
 
-                    for ctx_pos in range(low, high):
-                        if ctx_pos == center_pos:
-                            continue
-                        ctx_idx = indices[ctx_pos]
+                        for ctx_pos in range(low, high):
+                            if ctx_pos == center_pos:
+                                continue
+                            ctx_idx = indices[ctx_pos]
 
-                        delta = pairs_seen / max(total_pairs, 1)
-                        lr = self.lr0 * max(1.0 - delta, self.min_lr)
+                            delta = pairs_seen / max(total_pairs, 1)
+                            lr = self.lr0 * max(1.0 - delta, self.min_lr)
 
-                        loss = self._sgns_step(center_idx, ctx_idx, lr)
-                        epoch_loss += loss
-                        epoch_pairs += 1
-                        pairs_seen += 1
+                            loss = self._sgns_step(center_idx, ctx_idx, lr)
+                            epoch_loss += loss
+                            epoch_pairs += 1
+                            pairs_seen += 1
 
             avg_loss = epoch_loss / max(epoch_pairs, 1)
             logger.info(
@@ -168,7 +169,7 @@ class Word2Vec:
         """
         Return normalized input embedding for a word.
         """
-        val = self.W_in[self.vocab.word2idx[word]].copy()
+        val = self.center_embeddings[self.vocab.word2idx[word]].copy()
         return val / (np.linalg.norm(val) + 1e-8)
 
     def nearest_neighbours(
@@ -183,8 +184,8 @@ class Word2Vec:
             raise KeyError(f"'{word}' not in vocabulary")
         query = self.embedding(word)
 
-        norms = np.linalg.norm(self.W_in, axis=1, keepdims=True)
-        W_norm = self.W_in / norms
+        norms = np.linalg.norm(self.center_embeddings, axis=1, keepdims=True)
+        W_norm = self.center_embeddings / norms
         sims = W_norm @ query
         sims[self.vocab.word2idx[word]] = -2.0  # Exclude self
 

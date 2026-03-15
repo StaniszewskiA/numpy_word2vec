@@ -13,10 +13,10 @@ class Vocabulary:
         sentences: list[list[str]],
         min_freq: int = 5
     ):
-        words = [word for sentence in sentences for word in sentence]
+        words: list[str] = [word for sentence in sentences for word in sentence]
         self.counts = Counter(words)
 
-        kept = {
+        kept: set[str] = {
             word for word, count in self.counts.items()
             if count >= min_freq
         }
@@ -29,20 +29,20 @@ class Vocabulary:
             self.word2idx[word] = idx
             self.idx2word[idx] = word
 
-        self.size = len(self.word2idx)
+        self.size: int = len(self.word2idx)
 
-        # Negative sampling
-        freq_75 = np.array(
+        # Negative sampling (non-uniform)
+        freq_75: np.ndarray = np.array(
             [self.counts[self.idx2word[i]] ** 0.75 for i in range(self.size)],
             dtype=np.float64,
         )
-        self.neg_probas = freq_75 / freq_75.sum()
+        self.neg_probas: np.ndarray = freq_75 / freq_75.sum()
 
         # Subsampling
-        # Discard common preposition with probability from the original Mikolov et al. paper
+        # Discard common preposition with probability:
         # P(discard w) = 1 − sqrt(t / freq_w)
-        total = sum(self.counts.values())
-        t = 1e-4
+        total: int = sum(self.counts.values())
+        t: float = 1e-4
         self.keep_probas: dict[str, float] = {}
         for word, idx in self.word2idx.items():
             freq = self.counts[word] / total

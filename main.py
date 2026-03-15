@@ -1,17 +1,22 @@
-import logging
+import argparse
 
-from src import Vocabulary, Word2Vec, load_brown_corpus
+from src import Vocabulary, Word2Vec, load_gutenberg_corpus, get_logger
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s [%(levelname)s] %(message)s",
-)
-logger = logging.getLogger(__name__)
-
+logger = get_logger()
 
 def main():
-    logger.info("Loading Brown corpus")
-    sentences: list[list[str]] = load_brown_corpus()
+    parser = argparse.ArgumentParser(description="Train a Word2Vec model on the Gutenberg corpus.")
+    parser.add_argument(
+        "--n-samples",
+        type=int,
+        default=None,
+        metavar="N",
+        help="Number of sentences to load (default: all)",
+    )
+    args = parser.parse_args()
+
+    logger.info("Loading Guttenberg Project corpus")
+    sentences: list[list[str]] = load_gutenberg_corpus(n_samples=args.n_samples)
     logger.info(f"Loaded {len(sentences)} sentences")
 
     logger.info("Building vocabulary …")
