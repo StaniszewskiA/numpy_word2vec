@@ -180,7 +180,7 @@ class Word2Vec:
         """
         Cosine similarity nearest neighbours.
         """
-        if word not in self.vocab.word2idx:
+        if word not in self.vocab.word2idx: # OOV issues could be handled more gracefully
             raise KeyError(f"'{word}' not in vocabulary")
         query = self.embedding(word)
 

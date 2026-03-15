@@ -40,14 +40,14 @@ class Vocabulary:
 
         # Subsampling
         # Discard common preposition with probability:
-        # P(discard w) = 1 − sqrt(t / freq_w)
+        # P(discard w) = 1 − sqrt(threshold / freq_w)
         total: int = sum(self.counts.values())
-        t: float = 1e-4
+        threshold: float = 1e-4
         self.keep_probas: dict[str, float] = {}
         for word, idx in self.word2idx.items():
             freq = self.counts[word] / total
             keep_proba = min(
-                (t / freq) ** 0.5,
+                (threshold / freq) ** 0.5,
                 1.0
             )  # Keep in [0,1] range
             self.keep_probas[word] = keep_proba

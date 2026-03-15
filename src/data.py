@@ -12,8 +12,9 @@ def load_gutenberg_corpus(
     """
     nltk.download("gutenberg", quiet=True)
     from nltk.corpus import gutenberg
-    
+
     sents = gutenberg.sents()
     if n_samples is not None:
         sents = sents[:n_samples]
+        
     return [[w.lower() for w in sent] for sent in sents]
