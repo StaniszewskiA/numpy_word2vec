@@ -185,8 +185,8 @@ class Word2Vec:
         query = self.embedding(word)
 
         norms = np.linalg.norm(self.center_embeddings, axis=1, keepdims=True)
-        W_norm = self.center_embeddings / norms
-        sims = W_norm @ query
+        embedding_norm = self.center_embeddings / norms
+        sims = embedding_norm @ query
         sims[self.vocab.word2idx[word]] = -2.0  # Exclude self
 
         top_idx = np.argpartition(sims, -top_n)[-top_n:]
